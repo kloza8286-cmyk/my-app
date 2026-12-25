@@ -12,7 +12,7 @@ jobs:
 
       - name: Install uFBT & Momentum SDK
         run: |
-          pip install --upgrade ufbt
+          pip install --break-system-packages --upgrade ufbt
           ufbt update --index-url=https://momentum-fw.dev --channel=release
 
       - name: Build App
