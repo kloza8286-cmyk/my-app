@@ -17,7 +17,10 @@ jobs:
           ~/venv/bin/ufbt update --index-url=https://up.momentum-fw.dev/firmware/directory.json --channel=dev
 
       - name: Build App
-        run: ~/venv/bin/ufbt fap_ir_power_blaster
+        run: |
+          ~/venv/bin/ufbt fap_ir_power_blaster
+          mkdir -p dist
+          find ~/.ufbt/build -name "*.fap" -exec cp {} dist/ \;
 
       - name: Upload FAP
         uses: actions/upload-artifact@v4
