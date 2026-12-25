@@ -12,11 +12,12 @@ jobs:
 
       - name: Install uFBT & Momentum SDK
         run: |
-          pip install --break-system-packages --upgrade ufbt
-          ufbt update --index-url=https://momentum-fw.dev --channel=release
+          python3 -m venv ~/venv
+          ~/venv/bin/pip install --upgrade ufbt
+          ~/venv/bin/ufbt update --index-url=https://momentum-fw.dev --channel=dev
 
       - name: Build App
-        run: ufbt fap_ir_power_blaster
+        run: ~/venv/bin/ufbt fap_ir_power_blaster
 
       - name: Upload FAP
         uses: actions/upload-artifact@v4
