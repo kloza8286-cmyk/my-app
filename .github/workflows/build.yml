@@ -1,0 +1,25 @@
+name: Build FAP
+
+on:
+  push:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install uFBT & Momentum SDK
+        run: |
+          pip install --upgrade ufbt
+          ufbt update --index-url=https://momentum-fw.dev --channel=release
+
+      - name: Build App
+        run: ufbt fap_ir_power_blaster
+
+      - name: Upload FAP
+        uses: actions/upload-artifact@v4
+        with:
+          name: ir_power_blaster
+          path: dist/*.fap
