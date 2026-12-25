@@ -7,7 +7,12 @@
 #include <infrared_worker.h>
 #include <infrared_transmit.h>
 
-#define IR_DB_PATH EXT_PATH("infrared/assets/tv.ir")
+static const char* IR_DB_PATHS[] = {
+    EXT_PATH("infrared/assets/tv.ir"),
+    EXT_PATH("infrared/assets/projectors.ir"),
+    EXT_PATH("infrared/assets/audio.ir"),
+};
+#define IR_DB_COUNT 3
 
 typedef struct {
     Gui* gui;
@@ -17,7 +22,6 @@ typedef struct {
     volatile bool is_blasting;
     volatile bool should_exit;
     uint32_t signals_sent;
-    FuriString* current_protocol;
 } IrBlasterApp;
 
 static void render_callback(Canvas* canvas, void* ctx) {
@@ -29,11 +33,9 @@ static void render_callback(Canvas* canvas, void* ctx) {
     canvas_set_font(canvas, FontSecondary);
     if(app->is_blasting) {
         canvas_draw_str_aligned(canvas, 64, 30, AlignCenter, AlignCenter, "Status: BLASTING...");
-        
         char count_str[32];
         snprintf(count_str, sizeof(count_str), "Codes sent: %lu", app->signals_sent);
         canvas_draw_str_aligned(canvas, 64, 42, AlignCenter, AlignCenter, count_str);
-        
         canvas_draw_str_aligned(canvas, 64, 56, AlignCenter, AlignCenter, "[OK] Stop   [Back] Exit");
     } else {
         canvas_draw_str_aligned(canvas, 64, 34, AlignCenter, AlignCenter, "Status: PAUSED");
@@ -46,6 +48,15 @@ static void input_callback(InputEvent* input_event, void* ctx) {
     if(input_event->type == InputTypeShort) {
         furi_message_queue_put(app->event_queue, input_event, FuriWaitForever);
     }
+}
+
+static bool is_power_command(FuriString* name) {
+    return (
+        furi_string_cmpi_str(name, "POWER") == 0 ||
+        furi_string_cmpi_str(name, "OFF") == 0 ||
+        furi_string_cmpi_str(name, "PWR") == 0 ||
+        furi_string_cmpi_str(name, "POWER_OFF") == 0 ||
+        furi_string_cmpi_str(name, "STANDBY") == 0);
 }
 
 static int32_t blaster_worker(void* ctx) {
@@ -63,65 +74,71 @@ static int32_t blaster_worker(void* ctx) {
             continue;
         }
 
-        if(!flipper_format_file_open_existing(ff, IR_DB_PATH)) {
-            app->is_blasting = false;
-            view_port_update(app->view_port);
-            furi_delay_ms(200);
-            continue;
-        }
+        bool any_file_opened = false;
 
-        while(app->is_blasting && !app->should_exit) {
-            if(!flipper_format_read_string(ff, "name", name)) {
-                break;
+        for(size_t i = 0; i < IR_DB_COUNT && app->is_blasting && !app->should_exit; i++) {
+            if(!flipper_format_file_open_existing(ff, IR_DB_PATHS[i])) {
+                continue;
             }
+            any_file_opened = true;
 
-            if(furi_string_cmpi_str(name, "POWER") == 0 || furi_string_cmpi_str(name, "OFF") == 0) {
-                if(flipper_format_read_string(ff, "type", type)) {
-                    if(furi_string_cmp_str(type, "parsed") == 0) {
-                        uint32_t address = 0;
-                        uint32_t command = 0;
-                        if(flipper_format_read_string(ff, "protocol", protocol) &&
-                           flipper_format_read_hex(ff, "address", (uint8_t*)&address, 4) &&
-                           flipper_format_read_hex(ff, "command", (uint8_t*)&command, 4)) {
-                            
-                            InfraredProtocol proto = infrared_get_protocol_by_name(furi_string_get_cstr(protocol));
-                            if(proto != InfraredProtocolUnknown) {
-                                InfraredMessage message = {
-                                    .protocol = proto,
-                                    .address = address,
-                                    .command = command,
-                                    .repeat = false,
-                                };
-                                infrared_send(&message, 2);
-                                app->signals_sent++;
-                                view_port_update(app->view_port);
-                                furi_delay_ms(30);
-                            }
-                        }
-                    } else if(furi_string_cmp_str(type, "raw") == 0) {
-                        uint32_t frequency = 0;
-                        float duty_cycle = 0.0f;
-                        uint32_t data_count = 0;
+            while(app->is_blasting && !app->should_exit) {
+                if(!flipper_format_read_string(ff, "name", name)) {
+                    break;
+                }
 
-                        if(flipper_format_read_uint32(ff, "frequency", &frequency, 1) &&
-                           flipper_format_read_float(ff, "duty_cycle", &duty_cycle, 1) &&
-                           flipper_format_get_value_count(ff, "data", &data_count) && data_count > 0) {
-                            
-                            uint32_t* timings = malloc(sizeof(uint32_t) * data_count);
-                            if(flipper_format_read_uint32(ff, "data", timings, data_count)) {
-                                infrared_send_raw_ext(timings, data_count, true, frequency, duty_cycle);
-                                app->signals_sent++;
-                                view_port_update(app->view_port);
-                                furi_delay_ms(30);
+                if(is_power_command(name)) {
+                    if(flipper_format_read_string(ff, "type", type)) {
+                        if(furi_string_cmp_str(type, "parsed") == 0) {
+                            uint32_t address = 0;
+                            uint32_t command = 0;
+                            if(flipper_format_read_string(ff, "protocol", protocol) &&
+                               flipper_format_read_hex(ff, "address", (uint8_t*)&address, 4) &&
+                               flipper_format_read_hex(ff, "command", (uint8_t*)&command, 4)) {
+                                InfraredProtocol proto = infrared_get_protocol_by_name(furi_string_get_cstr(protocol));
+                                if(proto != InfraredProtocolUnknown) {
+                                    InfraredMessage message = {
+                                        .protocol = proto,
+                                        .address = address,
+                                        .command = command,
+                                        .repeat = false,
+                                    };
+                                    infrared_send(&message, 3);
+                                    app->signals_sent++;
+                                    view_port_update(app->view_port);
+                                    furi_delay_ms(60);
+                                }
                             }
-                            free(timings);
+                        } else if(furi_string_cmp_str(type, "raw") == 0) {
+                            uint32_t frequency = 0;
+                            float duty_cycle = 0.0f;
+                            uint32_t data_count = 0;
+
+                            if(flipper_format_read_uint32(ff, "frequency", &frequency, 1) &&
+                               flipper_format_read_float(ff, "duty_cycle", &duty_cycle, 1) &&
+                               flipper_format_get_value_count(ff, "data", &data_count) && data_count > 0) {
+                                uint32_t* timings = malloc(sizeof(uint32_t) * data_count);
+                                if(flipper_format_read_uint32(ff, "data", timings, data_count)) {
+                                    infrared_send_raw_ext(timings, data_count, true, frequency, duty_cycle);
+                                    app->signals_sent++;
+                                    view_port_update(app->view_port);
+                                    furi_delay_ms(60);
+                                }
+                                free(timings);
+                            }
                         }
                     }
                 }
             }
+
+            flipper_format_file_close(ff);
         }
 
-        flipper_format_file_close(ff);
+        if(!any_file_opened) {
+            app->is_blasting = false;
+            view_port_update(app->view_port);
+            furi_delay_ms(200);
+        }
     }
 
     furi_string_free(name);
@@ -138,7 +155,6 @@ int32_t ir_power_blaster_app(void* p) {
     app->is_blasting = true;
     app->should_exit = false;
     app->signals_sent = 0;
-    app->current_protocol = furi_string_alloc();
 
     app->event_queue = furi_message_queue_alloc(8, sizeof(InputEvent));
     app->view_port = view_port_alloc();
@@ -171,7 +187,6 @@ int32_t ir_power_blaster_app(void* p) {
     view_port_free(app->view_port);
     furi_record_close(RECORD_GUI);
     furi_message_queue_free(app->event_queue);
-    furi_string_free(app->current_protocol);
     free(app);
 
     return 0;
