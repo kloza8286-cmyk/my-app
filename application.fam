@@ -1,0 +1,15 @@
+App(
+    appid="ir_power_blaster",
+    name="IR Power Blaster",
+    apptype=FlipperAppType.EXTERNAL,
+    entry_point="ir_power_blaster_app",
+    stack_size=2 * 1024,
+    fap_category="Infrared",
+    fap_version=(1, 0),
+    fap_description="Continuously blasts IR power signals until stopped",
+    requires=[
+        "gui",
+        "storage",
+        "infrared",
+    ],
+)
