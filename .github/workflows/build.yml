@@ -14,7 +14,7 @@ jobs:
         run: |
           python3 -m venv ~/venv
           ~/venv/bin/pip install --upgrade ufbt
-          ~/venv/bin/ufbt update --index-url=https://momentum-fw.dev --channel=dev
+          ~/venv/bin/ufbt update --index-url=https://up.momentum-fw.dev/firmware/directory.json --channel=dev
 
       - name: Build App
         run: ~/venv/bin/ufbt fap_ir_power_blaster
